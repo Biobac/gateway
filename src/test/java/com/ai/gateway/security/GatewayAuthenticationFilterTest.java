@@ -101,6 +101,44 @@ class GatewayAuthenticationFilterTest {
         assertThat(exchange.getResponse().getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "/api/users/auth/%2e%2e/%2e%2e/warehouse/unit",
+            "/api/users/auth/%2E%2E/%2E%2E/warehouse/unit",
+            "/api/users/auth/../../warehouse/unit",
+            "/api/users/auth/./x",
+            "/api/users/auth/%2e/x",
+            "/api/users/auth/..;/..;/warehouse/unit",
+            "/api/users/auth/login;x=1",
+            "/api/users/auth/x%2F..%2F..%2Fwarehouse%2Funit",
+            "/api/users/auth/x%5C..%5Cwarehouse",
+            "/api/users/auth/x%3B/login",
+            "/api/users/auth/%252e%252e/%252e%252e/warehouse/unit",
+            "/api/users/auth//login",
+            "/api/users//auth/login",
+            "/api/warehouse/swagger-ui/%2e%2e/unit"})
+    void aPublicPathSpelledToReachAnotherPathNeedsAToken(String path) {
+        // URI.create keeps the encoding as sent; post(String) would escape the % again
+        MockServerWebExchange exchange = exchange(MockServerHttpRequest.method(HttpMethod.POST, URI.create(path)));
+
+        assertThat(run(exchange)).as(path).isFalse();
+        assertThat(exchange.getResponse().getStatusCode()).as(path).isEqualTo(HttpStatus.UNAUTHORIZED);
+    }
+
+    @Test
+    void aPublicPathWithATrailingSlashStaysPublic() {
+        assertThat(run(exchange(MockServerHttpRequest.post("/api/users/auth/login/")))).isTrue();
+    }
+
+    @Test
+    void aPublicPathSpelledToReachAnotherPathStillPassesWithAValidToken() {
+        MockServerWebExchange exchange = exchange(MockServerHttpRequest
+                .method(HttpMethod.GET, URI.create("/api/users/auth/%2e%2e/%2e%2e/warehouse/unit"))
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + TestTokens.valid(42)));
+
+        assertThat(run(exchange)).isTrue();
+    }
+
     private MockServerWebExchange exchange(MockServerHttpRequest.BaseBuilder<?> request) {
         return MockServerWebExchange.from(request);
     }

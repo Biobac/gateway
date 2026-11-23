@@ -21,6 +21,8 @@ public class PublicPaths {
     private static final String API_SEGMENT = "api";
     private static final String INTERNAL_SEGMENT = "internal";
     private static final Pattern SEGMENT_SEPARATORS = Pattern.compile("[/\\\\]");
+    /** Characters that have no place in a decoded segment of a public path (the % catches double encoding). */
+    private static final Pattern AMBIGUOUS_CHARACTERS = Pattern.compile("[/\\\\;%]");
     private static final List<String> ROUTED_SERVICES = List.of("users", "warehouse", "company", "attribute", "audit");
 
     private final List<PathPattern> publicPatterns;
@@ -40,7 +42,35 @@ public class PublicPaths {
             return true;
         }
         PathContainer container = PathContainer.parsePath(path);
+        if (hasAmbiguousSegment(container)) {
+            return false;
+        }
         return publicPatterns.stream().anyMatch(pattern -> pattern.matches(container));
+    }
+
+    /**
+     * Whether a segment could make the service see another path than the one matched here, e.g.
+     * {@code /api/users/auth/%2e%2e/%2e%2e/warehouse/x}: dot segments, empty segments ({@code //}), and segments
+     * holding a slash, backslash, semicolon or percent sign once decoded (or matrix parameters). Such a path is never
+     * public, so it needs a token like any other.
+     */
+    private boolean hasAmbiguousSegment(PathContainer container) {
+        // PathContainer drops the empty segment of a double slash, so look at the path as sent
+        if (container.value().contains("//")) {
+            return true;
+        }
+        return container.elements().stream()
+                .filter(PathContainer.PathSegment.class::isInstance)
+                .map(PathContainer.PathSegment.class::cast)
+                .anyMatch(segment -> isAmbiguous(segment.value(), segment.valueToMatch()));
+    }
+
+    private boolean isAmbiguous(String rawSegment, String decodedSegment) {
+        return decodedSegment.isEmpty()
+                || ".".equals(decodedSegment)
+                || "..".equals(decodedSegment)
+                || rawSegment.indexOf(';') >= 0
+                || AMBIGUOUS_CHARACTERS.matcher(decodedSegment).find();
     }
 
     /**
