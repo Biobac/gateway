@@ -1,42 +1,79 @@
-name: Deploy gateway Service (Prod)
+name: Deploy Gateway Service (Prod)
 
 on:
   push:
-    branches: [ "main" ]
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-gateway-production
+  cancel-in-progress: false
 
 jobs:
   deploy:
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout
+        uses: actions/checkout@v4
 
-      - name: Set up Java
+      - name: Set up Java 17
         uses: actions/setup-java@v4
         with:
           distribution: corretto
-          java-version: 17
+          java-version: '17'
+          cache: maven
 
       - name: Build
         run: mvn clean package -DskipTests
 
-      - name: Upload gateway.jar
+      - name: Verify JAR
+        shell: bash
+        run: |
+          shopt -s nullglob
+          jars=(target/gateway-*.jar)
+          if [ ${#jars[@]} -eq 0 ]; then
+            echo "ERROR: target/gateway-*.jar not found"
+            exit 1
+          fi
+          printf 'Build artifact: %s\n' "${jars[@]}"
+
+      - name: Upload Gateway JAR
         uses: appleboy/scp-action@v0.1.7
         with:
-          host: ${{ secrets.SERVER_IP }}
+          host: ${{ secrets.SERVER_IP_PROD }}
           username: deploy
-          key: ${{ secrets.SSH_DEPLOY_KEY_B64 }}
+          key: ${{ secrets.SSH_DEPLOY_KEY_PROD }}
           source: "target/gateway-*.jar"
-          target: "/opt/spring/releases/gateway"
+          target: "/opt/spring/releases/gateway/"
+          strip_components: 1
+          overwrite: true
 
-      - name: Activate + restart
+      - name: Activate and restart
         uses: appleboy/ssh-action@v1.0.3
         with:
-          host: ${{ secrets.SERVER_IP }}
+          host: ${{ secrets.SERVER_IP_PROD }}
           username: deploy
-          key: ${{ secrets.SSH_DEPLOY_KEY_B64 }}
+          key: ${{ secrets.SSH_DEPLOY_KEY_PROD }}
           script: |
-            JAR=$(ls -t /opt/spring/releases/gateway/gateway-*.jar | head -n 1)
-            ln -sfn "$JAR" /opt/spring/gateway.jar
-            sudo -n /usr/bin/systemctl restart gatewayProd
-            /usr/bin/systemctl status gatewayProd --no-pager
+            set -eu
+
+            RELEASE_DIR="/opt/spring/releases/gateway"
+            JAR=$(ls -t "$RELEASE_DIR"/gateway-*.jar 2>/dev/null | head -n 1 || true)
+
+            if [ -z "$JAR" ] || [ ! -f "$JAR" ]; then
+              echo "ERROR: Gateway JAR not found in $RELEASE_DIR"
+              exit 1
+            fi
+
+            echo "Deploying: $JAR"
+            ln -sfn "$JAR" "/opt/spring/gateway.jar"
+
+            sudo -n systemctl restart gateway
+            sleep 5
+            sudo -n systemctl is-active --quiet gateway
+
+            echo "Gateway deployment successful"
