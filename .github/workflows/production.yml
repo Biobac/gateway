@@ -70,10 +70,9 @@ jobs:
             fi
 
             echo "Deploying: $JAR"
-            ln -sfn "$JAR" "/opt/spring/gateway.jar"
-
-            sudo -n systemctl restart gateway
+            ln -sfn "$JAR" "/opt/spring/warehouse.jar"
+            
+            sudo -n /usr/bin/systemctl restart warehouse
             sleep 5
-            sudo -n systemctl is-active --quiet gateway
-
+            sudo -n /usr/bin/systemctl is-active warehouse
             echo "Gateway deployment successful"
