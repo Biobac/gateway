@@ -1,49 +1,42 @@
-name: Build & Deploy Spring Boot
+name: Deploy gateway Service (Prod)
 
 on:
   push:
-    branches:
-      - demo
+    branches: [ "demo" ]
 
 jobs:
   deploy:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Set up Java (Corretto 17)
+      - name: Set up Java
         uses: actions/setup-java@v4
         with:
           distribution: corretto
-          java-version: '17'
+          java-version: 17
 
-      - name: Build JAR
+      - name: Build
         run: mvn clean package -DskipTests
 
-      - name: Upload JAR to server
+      - name: Upload gateway.jar
         uses: appleboy/scp-action@v0.1.7
         with:
-          host: ${{ secrets.SERVER_IP_2 }}
-          username: ${{ secrets.SERVER_USER }}
-          key: ${{ secrets.SSH_KEY_SERVER_2 }}
-          port: ${{ secrets.SERVER_PORT }}
-          source: "target/*.jar"
-          target: "/opt/spring/releases"
-          strip_components: 1
-          overwrite: true
-          debug: true
-      - name: Deploy on server
+          host: ${{ secrets.SERVER_IP }}
+          username: deploy
+          key: ${{ secrets.SSH_DEPLOY_KEY_B64 }}
+          source: "target/gateway-*.jar"
+          target: "/opt/spring/releases/gateway"
+
+      - name: Activate + restart
         uses: appleboy/ssh-action@v1.0.3
         with:
-          host: ${{ secrets.SERVER_IP_2 }}
-          username: ${{ secrets.SERVER_USER }}
-          key: ${{ secrets.SSH_KEY_SERVER_2 }}
-          port: ${{ secrets.SERVER_PORT }}
+          host: ${{ secrets.SERVER_IP }}
+          username: deploy
+          key: ${{ secrets.SSH_DEPLOY_KEY_B64 }}
           script: |
-            set -e
-            JAR_NAME=$(ls -t /opt/spring/releases/*.jar | head -n 1)
-            ln -sfn "$JAR_NAME" /opt/spring/gateway.jar
-            sudo systemctl restart gateway
-            sudo systemctl status gateway --no-pager
+            JAR=$(ls -t /opt/spring/releases/gateway/gateway-*.jar | head -n 1)
+            ln -sfn "$JAR" /opt/spring/gateway.jar
+            sudo -n /usr/bin/systemctl restart gatewayProd
+            /usr/bin/systemctl status gatewayProd --no-pager
