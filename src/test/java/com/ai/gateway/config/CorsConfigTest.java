@@ -30,6 +30,20 @@ class CorsConfigTest {
     }
 
     @Test
+    void allowsTheProductionOriginsByDefault() {
+        CorsWebFilter defaultFilter = new CorsConfig().corsWebFilter(
+                new AllowedOrigins(List.of(AllowedOrigins.DEFAULT_ORIGINS.split(","))));
+
+        for (String origin : List.of("https://api.kinomino.online", "https://admin.labbiobac.com")) {
+            MockServerWebExchange exchange = preflight(origin);
+
+            defaultFilter.filter(exchange, next -> Mono.empty()).block();
+
+            assertThat(exchange.getResponse().getHeaders().getAccessControlAllowOrigin()).isEqualTo(origin);
+        }
+    }
+
+    @Test
     void refusesThePreflightOfAnyOtherOrigin() {
         MockServerWebExchange exchange = preflight("https://evil.example");
 
