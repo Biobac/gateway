@@ -9,8 +9,9 @@ import java.util.List;
 @Component
 public class AllowedOrigins {
 
-    static final String DEFAULT_ORIGINS =
-            "http://localhost:3000,http://localhost:3001,https://kinomino.online,https://kinomino.ru";
+    public static final String DEFAULT_ORIGINS =
+            "http://localhost:3000,http://localhost:3001,https://kinomino.online,https://kinomino.ru,"
+                    + "https://api.kinomino.online,https://admin.labbiobac.com";
 
     private final List<String> origins;
 
